@@ -27,7 +27,17 @@ from dotenv import load_dotenv
 load_dotenv()
 
 ALLOWED_AUTH_MODES = ("interactive_browser", "device_code")
-AUTH_RECORD_PATH = Path(__file__).resolve().parent.parent / "data" / ".auth_record.json"
+AUTH_RECORD_PATH = None
+
+
+def _get_auth_record_path():
+    global AUTH_RECORD_PATH
+    if AUTH_RECORD_PATH is None:
+        from config import AUTH_RECORD_PATH as configured_path
+
+        AUTH_RECORD_PATH = configured_path
+    return AUTH_RECORD_PATH
+
 
 _credential_lock = threading.Lock()
 _token_lock = threading.Lock()
@@ -55,17 +65,19 @@ def get_pending_device_code() -> Optional[Dict[str, str]]:
 
 
 def _load_auth_record() -> Optional[AuthenticationRecord]:
-    if not AUTH_RECORD_PATH.exists():
+    path = _get_auth_record_path()
+    if not path.exists():
         return None
     try:
-        return AuthenticationRecord.deserialize(AUTH_RECORD_PATH.read_text(encoding="utf-8"))
+        return AuthenticationRecord.deserialize(path.read_text(encoding="utf-8"))
     except Exception:
         return None
 
 
 def _save_auth_record(record: AuthenticationRecord) -> None:
-    AUTH_RECORD_PATH.parent.mkdir(parents=True, exist_ok=True)
-    AUTH_RECORD_PATH.write_text(record.serialize(), encoding="utf-8")
+    path = _get_auth_record_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(record.serialize(), encoding="utf-8")
 
 
 def _device_code_prompt(verification_uri: str, user_code: str, message: str) -> None:
@@ -126,8 +138,9 @@ def verify_authentication(scope: str = "https://ai.azure.com/.default") -> Dict[
     global _pending_device_code
     t0 = time.perf_counter()
     credential = get_azure_credential()
+    auth_record_path = _get_auth_record_path()
     with _token_lock:
-        if not AUTH_RECORD_PATH.exists() and hasattr(credential, "authenticate"):
+        if not auth_record_path.exists() and hasattr(credential, "authenticate"):
             record = credential.authenticate(scopes=[scope])
             if record:
                 _save_auth_record(record)
@@ -145,5 +158,5 @@ def verify_authentication(scope: str = "https://ai.azure.com/.default") -> Dict[
         "scope": scope,
         "expires_on": getattr(token, "expires_on", None),
         "auth_ms": elapsed_ms,
-        "auth_record_saved": AUTH_RECORD_PATH.exists(),
+        "auth_record_saved": auth_record_path.exists(),
     }

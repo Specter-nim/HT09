@@ -44,3 +44,21 @@ Abrir en el navegador: **http://127.0.0.1:5000**
 - [Plan de pruebas](docs/plan_pruebas.md)
 - [Instrucciones definitivas de agentes](docs/instrucciones/)
 - [Guía de evidencias](docs/evidencias/README.md)
+
+## Despliegue en Vercel y persistencia SQLite
+
+El proyecto usa SQLite3 sin migrarlo a otro motor. Cuando `VERCEL=1` o `VERCEL_ENV` está presente, las bases `gootwork_chat.db` y `gootwork_support.db` se inicializan en `/tmp/gootwork/data/`, que es escribible durante la ejecución serverless.
+
+> Limitación académica: `/tmp` y las bases temporales no tienen persistencia garantizada entre reinicios, regiones o instancias. El historial de conversaciones puede perderse cuando Vercel descarta una instancia. El entorno local continúa usando `data/gootwork_chat.db` y `data/gootwork_support.db`.
+
+Variables mínimas en Vercel:
+
+- `FOUNDRY_PROJECT_ENDPOINT`
+- `AZURE_TENANT_ID` (si aplica)
+- `AZURE_AUTH_MODE`
+- `AGENT_PEOPLE_NAME` o `AGENT_1_NAME`
+- `AGENT_SUPPORT_NAME` o `AGENT_2_NAME`
+- `FLASK_SECRET_KEY`
+- `DEFAULT_LAB_USER` (opcional)
+
+No subas `.env` ni credenciales. En Vercel, configura las credenciales mediante Variables de Entorno del proyecto.

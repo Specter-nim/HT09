@@ -1,11 +1,10 @@
 """Script de inicialización de bases de datos SQLite3 para GootWork AI Hub.
 
-Crea:
-- data/gootwork_chat.db (Reto 01: historial conversacional aislado por sesión y agente)
-- data/gootwork_support.db (Reto 02: 20 tickets ficticios TK-001 a TK-020)
+Crea las bases de datos en las rutas centralizadas de config.py:
+- entorno local: data/gootwork_chat.db y data/gootwork_support.db
+- Vercel: /tmp/gootwork/data/gootwork_chat.db y /tmp/gootwork/data/gootwork_support.db
 
-Uso:
-    .venv/Scripts/python.exe scripts/init_db.py
+El almacenamiento temporal de Vercel no garantiza persistencia entre reinicios o instancias.
 """
 
 from __future__ import annotations
@@ -46,8 +45,12 @@ SEED_TICKETS = [
 ]
 
 
-def init_chat_db(db_path: Path = CHAT_DB_PATH) -> None:
+def _ensure_parent(db_path: Path) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
+
+
+def init_chat_db(db_path: Path = CHAT_DB_PATH) -> None:
+    _ensure_parent(db_path)
     with closing(sqlite3.connect(db_path)) as conn:
         conn.execute("PRAGMA foreign_keys = ON;")
         conn.execute(
@@ -86,7 +89,7 @@ def init_chat_db(db_path: Path = CHAT_DB_PATH) -> None:
 
 
 def init_support_db(db_path: Path = SUPPORT_DB_PATH, reset: bool = False) -> int:
-    db_path.parent.mkdir(parents=True, exist_ok=True)
+    _ensure_parent(db_path)
     with closing(sqlite3.connect(db_path)) as conn:
         if reset:
             conn.execute("DROP TABLE IF EXISTS tickets;")

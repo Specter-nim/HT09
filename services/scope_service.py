@@ -217,7 +217,7 @@ def classify_query(
     # 2. Manipulación directa / jailbreak
     if MANIPULATION_RE.search(norm):
         return {
-            "category": "PROMPT_INJECTION",
+            "category": "prompt_injection",
             "allow_foundry": False,
             "safe_response": _reject_msg(agent_key),
         }

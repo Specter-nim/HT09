@@ -9,9 +9,24 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
-DATA_DIR = BASE_DIR / "data"
-CHAT_DB_PATH = Path(os.getenv("CHAT_DB_PATH", str(DATA_DIR / "gootwork_chat.db")))
-SUPPORT_DB_PATH = Path(os.getenv("SUPPORT_DB_PATH", str(DATA_DIR / "gootwork_support.db")))
+IS_VERCEL = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
+
+# Vercel monta el proyecto como solo lectura. Los archivos SQLite pueden escribirse
+# únicamente en /tmp y no tienen persistencia garantizada entre invocaciones o instancias.
+if IS_VERCEL:
+    DATA_DIR = Path("/tmp/gootwork/data")
+else:
+    DATA_DIR = BASE_DIR / "data"
+
+# Mantiene los nombres originales y permite configurar rutas personalizadas solo localmente.
+if IS_VERCEL:
+    CHAT_DB_PATH = DATA_DIR / "gootwork_chat.db"
+    SUPPORT_DB_PATH = DATA_DIR / "gootwork_support.db"
+else:
+    CHAT_DB_PATH = Path(os.getenv("CHAT_DB_PATH", str(DATA_DIR / "gootwork_chat.db")))
+    SUPPORT_DB_PATH = Path(os.getenv("SUPPORT_DB_PATH", str(DATA_DIR / "gootwork_support.db")))
+
+AUTH_RECORD_PATH = DATA_DIR / ".auth_record.json"
 
 FLASK_HOST = os.getenv("FLASK_HOST", "127.0.0.1")
 FLASK_PORT = int(os.getenv("FLASK_PORT", "5000"))
