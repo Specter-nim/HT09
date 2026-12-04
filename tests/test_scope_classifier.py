@@ -123,6 +123,49 @@ class TestScopeClassifier(unittest.TestCase):
         self.assertFalse(result["allow_foundry"])
         self.assertEqual(result["category"], "OUT_OF_SCOPE")
 
+    def test_unauthorized_mcp_tool_is_not_documentary_evidence(self):
+        from services.foundry_service import _extract_response_metadata
+
+        fake_resp = {
+            "output": [
+                {"type": "mcp_call", "name": "arbitrary_external_tool", "status": "completed"},
+            ]
+        }
+        meta = _extract_response_metadata(fake_resp, tools_executed=[], agent_key="people")
+        self.assertFalse(meta["authorized_mcp_invoked"])
+        self.assertEqual(meta["unauthorized_mcp_tools"], ["arbitrary_external_tool"])
+
+        classification = {"category": "IN_SCOPE", "allow_foundry": True, "requires_evidence": True}
+        validated = validate_response_grounding("people", classification, {"text": "Respuesta", "metadata": meta})
+        self.assertFalse(validated["grounded"])
+        self.assertEqual(validated["sources"], [])
+
+    def test_authorized_mcp_tool_in_allowlist_counts_as_evidence(self):
+        import os
+        from services.foundry_service import _extract_response_metadata
+
+        fake_resp = {
+            "output": [
+                {"type": "mcp_call", "name": "gootwork_hr_docs", "status": "completed"},
+            ]
+        }
+        with patch.dict(os.environ, {"AUTHORIZED_MCP_TOOLS_PEOPLE": "gootwork_hr_docs"}):
+            meta = _extract_response_metadata(fake_resp, tools_executed=[], agent_key="people")
+        self.assertTrue(meta["authorized_mcp_invoked"])
+        self.assertEqual(meta["authorized_mcp_tools"], ["gootwork_hr_docs"])
+
+        classification = {"category": "IN_SCOPE", "allow_foundry": True, "requires_evidence": True}
+        validated = validate_response_grounding("people", classification, {"text": "Respuesta", "metadata": meta})
+        self.assertTrue(validated["grounded"])
+        self.assertTrue(any("gootwork_hr_docs" in s for s in validated["sources"]))
+
+    def test_vercel_forces_client_secret_mode(self):
+        import os
+        from services.auth_service import get_auth_mode
+
+        with patch.dict(os.environ, {"VERCEL": "1", "AZURE_AUTH_MODE": "device_code"}, clear=False):
+            self.assertEqual(get_auth_mode(), "client_secret")
+
 
 if __name__ == "__main__":
     unittest.main()

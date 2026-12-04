@@ -429,8 +429,9 @@ def validate_response_grounding(
     if meta.get("tools_executed"):
         sources.append("Base de datos dinámica de tickets (SQLite3)")
 
-    if meta.get("authorized_mcp_invoked"):
-        sources.append("Herramienta MCP autorizada de Foundry")
+    authorized_mcp_tools = meta.get("authorized_mcp_tools") or []
+    if meta.get("authorized_mcp_invoked") and authorized_mcp_tools:
+        sources.append(f"Herramienta MCP autorizada ({', '.join(authorized_mcp_tools)})")
 
     if meta.get("web_search_invoked"):
         return {

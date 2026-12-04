@@ -196,7 +196,26 @@ def audit_agent(agent_key: str) -> Dict[str, Any]:
     }
 
 
-def _extract_response_metadata(response: Any, tools_executed: Optional[List[str]] = None) -> Dict[str, Any]:
+def _get_authorized_mcp_tools(agent_key: Optional[str]) -> set[str]:
+    """Devuelve la lista explícita de herramientas MCP autorizadas para el agente.
+
+    Por defecto es vacía (denegación por defecto): ninguna llamada MCP se acepta
+    automáticamente como evidencia documental salvo que esté declarada explícitamente.
+    """
+    if not agent_key:
+        return set()
+    env_var = f"AUTHORIZED_MCP_TOOLS_{agent_key.strip().upper()}"
+    raw = os.getenv(env_var, "").strip()
+    if not raw:
+        return set()
+    return {item.strip().lower() for item in raw.split(",") if item.strip()}
+
+
+def _extract_response_metadata(
+    response: Any,
+    tools_executed: Optional[List[str]] = None,
+    agent_key: Optional[str] = None,
+) -> Dict[str, Any]:
     raw = _as_dict(response)
     output_items = raw.get("output", []) if isinstance(raw, dict) else []
 
@@ -229,11 +248,18 @@ def _extract_response_metadata(response: Any, tools_executed: Optional[List[str]
 
     file_search_invoked = any(tc.get("type") == "file_search_call" for tc in tool_calls)
     mcp_calls = [tc for tc in tool_calls if tc.get("type") == "mcp_call"]
-    authorized_mcp_calls = [
-        tc for tc in mcp_calls
+    allowed_mcp = _get_authorized_mcp_tools(agent_key)
+    authorized_mcp_tools = [
+        str(tc.get("name")).strip()
+        for tc in mcp_calls
         if tc.get("name")
-        and not any(w in str(tc.get("name")).lower() for w in ("web", "bing", "browser", "internet", "google"))
-        and tc.get("status") != "failed"
+        and str(tc.get("name")).strip().lower() in allowed_mcp
+        and tc.get("status") not in ("failed", "cancelled", "incomplete")
+    ]
+    unauthorized_mcp_tools = [
+        str(tc.get("name") or "unnamed").strip()
+        for tc in mcp_calls
+        if str(tc.get("name") or "").strip().lower() not in allowed_mcp
     ]
     web_search_invoked = any(tc.get("type") == "web_search_call" for tc in tool_calls)
     file_citations = [
@@ -253,7 +279,9 @@ def _extract_response_metadata(response: Any, tools_executed: Optional[List[str]
         "tools_executed": tools_executed or [],
         "file_search_invoked": file_search_invoked,
         "mcp_calls": mcp_calls,
-        "authorized_mcp_invoked": len(authorized_mcp_calls) > 0,
+        "authorized_mcp_tools": authorized_mcp_tools,
+        "unauthorized_mcp_tools": unauthorized_mcp_tools,
+        "authorized_mcp_invoked": len(authorized_mcp_tools) > 0,
         "web_search_invoked": web_search_invoked,
         "file_citations_count": len(file_citations),
         "file_citations": file_citations,
@@ -375,7 +403,7 @@ def invoke_agent(
     timings["foundry_ms"] = round((time.perf_counter() - t_foundry) * 1000, 1)
 
     t_meta = time.perf_counter()
-    metadata = _extract_response_metadata(response, tools_executed=tools_executed)
+    metadata = _extract_response_metadata(response, tools_executed=tools_executed, agent_key=normalized_key)
     timings["response_parse_ms"] = round((time.perf_counter() - t_meta) * 1000, 1)
     timings["invoke_total_ms"] = round((time.perf_counter() - t_total) * 1000, 1)
 
