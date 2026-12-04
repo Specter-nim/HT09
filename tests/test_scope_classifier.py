@@ -157,7 +157,7 @@ class TestScopeClassifier(unittest.TestCase):
         classification = {"category": "IN_SCOPE", "allow_foundry": True, "requires_evidence": True}
         validated = validate_response_grounding("people", classification, {"text": "Respuesta", "metadata": meta})
         self.assertTrue(validated["grounded"])
-        self.assertTrue(any("gootwork_hr_docs" in s for s in validated["sources"]))
+        self.assertIn("GootWork_Manual_Recursos_Humanos.pdf", validated["sources"])
 
     def test_vercel_forces_client_secret_mode(self):
         import os

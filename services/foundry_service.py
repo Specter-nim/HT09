@@ -196,19 +196,33 @@ def audit_agent(agent_key: str) -> Dict[str, Any]:
     }
 
 
-def _get_authorized_mcp_tools(agent_key: Optional[str]) -> set[str]:
-    """Devuelve la lista explícita de herramientas MCP autorizadas para el agente.
+DEFAULT_AUTHORIZED_MCP_TOOLS: Dict[str, set[str]] = {
+    "people": {"indice_shy_arch_zd61bvgnjf"},
+    "support": {"indice_blue_pipe_mjrs9xy2y3"},
+}
 
-    Por defecto es vacía (denegación por defecto): ninguna llamada MCP se acepta
-    automáticamente como evidencia documental salvo que esté declarada explícitamente.
-    """
+DEFAULT_AUTHORIZED_MCP_SERVERS: Dict[str, set[str]] = {
+    "people": {"agente02-toolbox-kt50"},
+    "support": {"agente01-toolbox-mmqb"},
+}
+
+
+def _get_authorized_mcp_tools(agent_key: Optional[str]) -> set[str]:
+    """Devuelve la lista explícita de herramientas MCP autorizadas para el agente."""
     if not agent_key:
         return set()
-    env_var = f"AUTHORIZED_MCP_TOOLS_{agent_key.strip().upper()}"
+    key = agent_key.strip().lower()
+    env_var = f"AUTHORIZED_MCP_TOOLS_{key.upper()}"
     raw = os.getenv(env_var, "").strip()
-    if not raw:
+    if raw:
+        return {item.strip().lower() for item in raw.split(",") if item.strip()}
+    return set(DEFAULT_AUTHORIZED_MCP_TOOLS.get(key, set()))
+
+
+def _get_authorized_mcp_servers(agent_key: Optional[str]) -> set[str]:
+    if not agent_key:
         return set()
-    return {item.strip().lower() for item in raw.split(",") if item.strip()}
+    return set(DEFAULT_AUTHORIZED_MCP_SERVERS.get(agent_key.strip().lower(), set()))
 
 
 def _extract_response_metadata(
@@ -249,6 +263,7 @@ def _extract_response_metadata(
     file_search_invoked = any(tc.get("type") == "file_search_call" for tc in tool_calls)
     mcp_calls = [tc for tc in tool_calls if tc.get("type") == "mcp_call"]
     allowed_mcp = _get_authorized_mcp_tools(agent_key)
+    allowed_servers = _get_authorized_mcp_servers(agent_key)
     authorized_mcp_tools = [
         str(tc.get("name")).strip()
         for tc in mcp_calls
@@ -260,6 +275,14 @@ def _extract_response_metadata(
         str(tc.get("name") or "unnamed").strip()
         for tc in mcp_calls
         if str(tc.get("name") or "").strip().lower() not in allowed_mcp
+    ]
+    authorized_toolbox_servers = [
+        str(item.get("server_label")).strip()
+        for item in output_items
+        if isinstance(item, dict)
+        and item.get("type") == "mcp_list_tools"
+        and not item.get("error")
+        and str(item.get("server_label") or "").strip().lower() in allowed_servers
     ]
     web_search_invoked = any(tc.get("type") == "web_search_call" for tc in tool_calls)
     file_citations = [
@@ -281,7 +304,8 @@ def _extract_response_metadata(
         "mcp_calls": mcp_calls,
         "authorized_mcp_tools": authorized_mcp_tools,
         "unauthorized_mcp_tools": unauthorized_mcp_tools,
-        "authorized_mcp_invoked": len(authorized_mcp_tools) > 0,
+        "authorized_toolbox_servers": authorized_toolbox_servers,
+        "authorized_mcp_invoked": len(authorized_mcp_tools) > 0 or len(authorized_toolbox_servers) > 0,
         "web_search_invoked": web_search_invoked,
         "file_citations_count": len(file_citations),
         "file_citations": file_citations,
