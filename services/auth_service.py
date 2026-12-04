@@ -18,6 +18,7 @@ from typing import Any, Dict, Optional
 
 from azure.identity import (
     AuthenticationRecord,
+    ClientSecretCredential,
     DeviceCodeCredential,
     InteractiveBrowserCredential,
     TokenCachePersistenceOptions,
@@ -26,7 +27,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-ALLOWED_AUTH_MODES = ("interactive_browser", "device_code")
+ALLOWED_AUTH_MODES = ("interactive_browser", "device_code", "client_secret")
 AUTH_RECORD_PATH = None
 
 
@@ -48,6 +49,11 @@ _pending_device_code: Optional[Dict[str, str]] = None
 
 def get_auth_mode() -> str:
     mode = os.getenv("AZURE_AUTH_MODE", "device_code").strip().lower()
+    is_vercel = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+    if is_vercel and all((os.getenv("AZURE_TENANT_ID"), os.getenv("AZURE_CLIENT_ID"), os.getenv("AZURE_CLIENT_SECRET"))):
+        return "client_secret"
+    if is_vercel:
+        mode = "client_secret"
     if mode not in ALLOWED_AUTH_MODES:
         raise ValueError(
             f"AZURE_AUTH_MODE inválido: '{mode}'. Valores permitidos: {', '.join(ALLOWED_AUTH_MODES)}."
@@ -92,6 +98,14 @@ def _device_code_prompt(verification_uri: str, user_code: str, message: str) -> 
     print("Completa el inicio de sesión con tu cuenta institucional autorizada.\n", flush=True)
 
 
+def get_client_secret() -> Optional[str]:
+    return os.getenv("AZURE_CLIENT_SECRET", "").strip() or None
+
+
+def get_client_id() -> Optional[str]:
+    return os.getenv("AZURE_CLIENT_ID", "").strip() or None
+
+
 def get_azure_credential(force_refresh: bool = False):
     """Obtiene y reutiliza la credencial de Azure Identity con caché persistente y AuthenticationRecord."""
     global _cached_credential, _cached_auth_mode
@@ -109,7 +123,18 @@ def get_azure_credential(force_refresh: bool = False):
         )
         auth_record = _load_auth_record()
 
-        if mode == "interactive_browser":
+        if mode == "client_secret":
+            tenant_id = tenant_id or os.getenv("AZURE_TENANT_ID", "").strip()
+            client_id = get_client_id()
+            client_secret = get_client_secret()
+            if not tenant_id or not client_id or not client_secret:
+                raise ValueError("Se requieren AZURE_TENANT_ID, AZURE_CLIENT_ID y AZURE_CLIENT_SECRET para client_secret.")
+            _cached_credential = ClientSecretCredential(
+                tenant_id=tenant_id,
+                client_id=client_id,
+                client_secret=client_secret,
+            )
+        elif mode == "interactive_browser":
             kwargs: Dict[str, Any] = {"cache_persistence_options": cache_options}
             if tenant_id:
                 kwargs["tenant_id"] = tenant_id

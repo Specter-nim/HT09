@@ -227,7 +227,8 @@ def _extract_response_metadata(response: Any, tools_executed: Optional[List[str]
                         if isinstance(ann, dict):
                             annotations.append(ann)
 
-    file_search_invoked = any(tc.get("type") in ("file_search_call", "mcp_call") for tc in tool_calls)
+    file_search_invoked = any(tc.get("type") == "file_search_call" for tc in tool_calls)
+    mcp_calls = [tc for tc in tool_calls if tc.get("type") == "mcp_call"]
     web_search_invoked = any(tc.get("type") == "web_search_call" for tc in tool_calls)
     file_citations = [
         {

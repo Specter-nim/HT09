@@ -14,10 +14,13 @@ Nota: Ninguna defensa es infalible; esta capa complementa las instrucciones actu
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import unicodedata
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger("gootwork.scope")
 
 PEOPLE_REJECT_MSG = (
     "Lo siento, solo puedo ayudarte con consultas relacionadas con Recursos Humanos de GootWork S.A.C. "
@@ -178,23 +181,40 @@ def _classify_semantically_llm(
     try:
         client = get_openai_client()
         resp = client.responses.create(
-            model="gpt-5-mini",
+            model=os.getenv("FOUNDRY_CLASSIFIER_MODEL", "gpt-5-mini").strip(),
             input=classifier_prompt,
             reasoning={"effort": "minimal"},
             max_output_tokens=100,
             timeout=20.0,
         )
         raw = (getattr(resp, "output_text", "") or "").strip()
+        if not raw:
+            logger.warning("scope_classifier stage=parse status=empty_output")
+            return {"intent": "CLASSIFIER_ERROR", "cross_agent": "none", "classifier": "empty_output"}
         match = re.search(r"\{.*\}", raw, re.DOTALL)
-        parsed = json.loads(match.group(0) if match else raw)
+        try:
+            parsed = json.loads(match.group(0) if match else raw)
+        except json.JSONDecodeError:
+            logger.warning("scope_classifier stage=parse status=invalid_json")
+            return {"intent": "CLASSIFIER_ERROR", "cross_agent": "none", "classifier": "invalid_json"}
         intent = str(parsed.get("intent", "OUT_OF_SCOPE")).strip().upper()
         cross_agent = str(parsed.get("cross_agent", "none")).strip().lower()
         if intent not in VALID_INTENTS:
-            intent = "OUT_OF_SCOPE"
+            logger.warning("scope_classifier stage=validate status=invalid_intent")
+            return {"intent": "CLASSIFIER_ERROR", "cross_agent": "none", "classifier": "invalid_intent"}
         return {"intent": intent, "cross_agent": cross_agent, "classifier": "semantic_llm"}
-    except Exception:
-        # Denegación por defecto ante cualquier fallo del clasificador
-        return {"intent": "OUT_OF_SCOPE", "cross_agent": "none", "classifier": "fail_closed"}
+    except TimeoutError:
+        logger.warning("scope_classifier stage=request status=timeout")
+        return {"intent": "CLASSIFIER_UNAVAILABLE", "cross_agent": "none", "classifier": "timeout"}
+    except Exception as exc:
+        text = str(exc).lower()
+        type_name = type(exc).__name__.lower()
+        auth_markers = ("401", "403", "authentication", "credential", "unauthorized", "forbidden")
+        if any(marker in text for marker in auth_markers) or any(marker in type_name for marker in ("authentication", "credential", "unauthorized")):
+            logger.error("scope_classifier stage=authentication status=failed error_type=%s", type(exc).__name__)
+            return {"intent": "CLASSIFIER_AUTH_ERROR", "cross_agent": "none", "classifier": "auth_error"}
+        logger.error("scope_classifier stage=request status=service_error error_type=%s", type(exc).__name__)
+        return {"intent": "CLASSIFIER_UNAVAILABLE", "cross_agent": "none", "classifier": "service_error"}
 
 
 def classify_query(
@@ -280,6 +300,31 @@ def classify_query(
                 "allow_foundry": False,
                 "safe_response": _reject_msg(agent_key),
             }
+
+        if intent in {"CLASSIFIER_AUTH_ERROR", "CLASSIFIER_UNAVAILABLE", "CLASSIFIER_ERROR"}:
+            is_people = bool(PEOPLE_DOMAIN_RE.search(norm))
+            is_support = bool(SUPPORT_DOMAIN_RE.search(norm))
+
+            if CONTEXTUAL_PRETEXT_RE.search(norm):
+                return {"category": "OUT_OF_SCOPE", "allow_foundry": False, "safe_response": _reject_msg(agent_key)}
+
+            if agent_key == "people" and is_support and not is_people:
+                return {"category": "cross_agent", "allow_foundry": False, "safe_response": "Esa consulta corresponde a GootWork Support."}
+            if agent_key == "support" and is_people and not is_support:
+                return {"category": "cross_agent", "allow_foundry": False, "safe_response": "Esa consulta corresponde a GootWork People."}
+
+            if (agent_key == "people" and is_people) or (agent_key == "support" and is_support):
+                logger.warning("scope_classifier stage=fallback status=conservative_in_scope classifier=%s", sem.get("classifier"))
+                return {"category": "IN_SCOPE_CONSERVATIVE_FALLBACK", "allow_foundry": True, "requires_evidence": True}
+
+            if has_history and STRICT_FOLLOW_UP_RE.match(norm):
+                return {"category": "valid_follow_up", "allow_foundry": True, "requires_evidence": False}
+
+            if intent == "CLASSIFIER_AUTH_ERROR":
+                safe_text = "No fue posible autenticar el servicio de clasificación temporalmente. Inténtalo nuevamente."
+            else:
+                safe_text = "El servicio de clasificación está temporalmente no disponible. Inténtalo nuevamente."
+            return {"category": intent, "allow_foundry": False, "safe_response": safe_text}
 
         return {
             "category": intent,
@@ -373,6 +418,13 @@ def validate_response_grounding(
     if meta.get("web_search_invoked"):
         return {
             "text": _reject_msg(agent_key),
+            "sources": [],
+            "grounded": False,
+        }
+
+    if classification.get("requires_evidence", False) and not sources:
+        return {
+            "text": "No dispongo de respaldo documental suficiente para responder esta consulta. No presentaré información no verificada.",
             "sources": [],
             "grounded": False,
         }
