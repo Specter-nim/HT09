@@ -309,9 +309,23 @@ def classify_query(
                 return {"category": "OUT_OF_SCOPE", "allow_foundry": False, "safe_response": _reject_msg(agent_key)}
 
             if agent_key == "people" and is_support and not is_people:
-                return {"category": "cross_agent", "allow_foundry": False, "safe_response": "Esa consulta corresponde a GootWork Support."}
+                return {
+                    "category": "cross_agent",
+                    "allow_foundry": False,
+                    "safe_response": (
+                        "Esa consulta corresponde al área de Soporte Técnico. Por favor, selecciona "
+                        "**GootWork Support** en la barra lateral para recibir asistencia con cuentas, incidencias o tickets."
+                    ),
+                }
             if agent_key == "support" and is_people and not is_support:
-                return {"category": "cross_agent", "allow_foundry": False, "safe_response": "Esa consulta corresponde a GootWork People."}
+                return {
+                    "category": "cross_agent",
+                    "allow_foundry": False,
+                    "safe_response": (
+                        "Esa consulta corresponde al área de Recursos Humanos. Por favor, selecciona "
+                        "**GootWork People** en la barra lateral para orientación sobre vacaciones, permisos o políticas laborales."
+                    ),
+                }
 
             if (agent_key == "people" and is_people) or (agent_key == "support" and is_support):
                 logger.warning("scope_classifier stage=fallback status=conservative_in_scope classifier=%s", sem.get("classifier"))
@@ -414,6 +428,9 @@ def validate_response_grounding(
 
     if meta.get("tools_executed"):
         sources.append("Base de datos dinámica de tickets (SQLite3)")
+
+    if meta.get("authorized_mcp_invoked"):
+        sources.append("Herramienta MCP autorizada de Foundry")
 
     if meta.get("web_search_invoked"):
         return {

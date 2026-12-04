@@ -117,12 +117,6 @@ def get_azure_credential(force_refresh: bool = False):
         if _cached_credential is not None and _cached_auth_mode == mode and not force_refresh:
             return _cached_credential
 
-        cache_options = TokenCachePersistenceOptions(
-            name="gootwork_ai_hub_token_cache",
-            allow_unencrypted_storage=False,
-        )
-        auth_record = _load_auth_record()
-
         if mode == "client_secret":
             tenant_id = tenant_id or os.getenv("AZURE_TENANT_ID", "").strip()
             client_id = get_client_id()
@@ -135,6 +129,11 @@ def get_azure_credential(force_refresh: bool = False):
                 client_secret=client_secret,
             )
         elif mode == "interactive_browser":
+            cache_options = TokenCachePersistenceOptions(
+                name="gootwork_ai_hub_token_cache",
+                allow_unencrypted_storage=False,
+            )
+            auth_record = _load_auth_record()
             kwargs: Dict[str, Any] = {"cache_persistence_options": cache_options}
             if tenant_id:
                 kwargs["tenant_id"] = tenant_id
@@ -142,6 +141,11 @@ def get_azure_credential(force_refresh: bool = False):
                 kwargs["authentication_record"] = auth_record
             _cached_credential = InteractiveBrowserCredential(**kwargs)
         elif mode == "device_code":
+            cache_options = TokenCachePersistenceOptions(
+                name="gootwork_ai_hub_token_cache",
+                allow_unencrypted_storage=False,
+            )
+            auth_record = _load_auth_record()
             kwargs = {
                 "prompt_callback": _device_code_prompt,
                 "cache_persistence_options": cache_options,

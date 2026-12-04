@@ -55,13 +55,18 @@ def index():
 
 @app.route("/api/health", methods=["GET"])
 def health():
+    try:
+        effective_auth_mode = auth_service.get_auth_mode()
+    except ValueError:
+        effective_auth_mode = AZURE_AUTH_MODE
     return jsonify(
         {
             "status": "ok",
             "chat_db_ready": CHAT_DB_PATH.exists(),
             "support_db_ready": SUPPORT_DB_PATH.exists(),
             "foundry_configured": bool(FOUNDRY_PROJECT_ENDPOINT),
-            "auth_mode": AZURE_AUTH_MODE,
+            "auth_mode": effective_auth_mode,
+            "is_vercel": IS_VERCEL,
             "pending_device_code": auth_service.get_pending_device_code(),
             "agents": list(AGENTS_CONFIG.keys()),
         }

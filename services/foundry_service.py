@@ -229,6 +229,12 @@ def _extract_response_metadata(response: Any, tools_executed: Optional[List[str]
 
     file_search_invoked = any(tc.get("type") == "file_search_call" for tc in tool_calls)
     mcp_calls = [tc for tc in tool_calls if tc.get("type") == "mcp_call"]
+    authorized_mcp_calls = [
+        tc for tc in mcp_calls
+        if tc.get("name")
+        and not any(w in str(tc.get("name")).lower() for w in ("web", "bing", "browser", "internet", "google"))
+        and tc.get("status") != "failed"
+    ]
     web_search_invoked = any(tc.get("type") == "web_search_call" for tc in tool_calls)
     file_citations = [
         {
@@ -246,6 +252,8 @@ def _extract_response_metadata(response: Any, tools_executed: Optional[List[str]
         "tool_calls": tool_calls,
         "tools_executed": tools_executed or [],
         "file_search_invoked": file_search_invoked,
+        "mcp_calls": mcp_calls,
+        "authorized_mcp_invoked": len(authorized_mcp_calls) > 0,
         "web_search_invoked": web_search_invoked,
         "file_citations_count": len(file_citations),
         "file_citations": file_citations,

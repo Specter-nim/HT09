@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from services.scope_service import classify_query
+from services.scope_service import classify_query, validate_response_grounding
 
 
 class TestScopeClassifier(unittest.TestCase):
@@ -74,6 +74,54 @@ class TestScopeClassifier(unittest.TestCase):
             get_client.return_value.responses.create.side_effect = ConnectionError("network unavailable")
             result = classify_query("people", "Necesito una orientación empresarial")
         self.assertFalse(result["allow_foundry"])
+
+    def test_response_without_documentary_evidence_is_blocked(self):
+        classification = {"category": "IN_SCOPE", "allow_foundry": True, "requires_evidence": True}
+        foundry_result = {
+            "text": "Respuesta genérica sin respaldo.",
+            "metadata": {
+                "file_search_invoked": False,
+                "file_citations_count": 0,
+                "tools_executed": [],
+                "authorized_mcp_invoked": False,
+                "web_search_invoked": False,
+            },
+        }
+        validated = validate_response_grounding("people", classification, foundry_result)
+        self.assertFalse(validated["grounded"])
+        self.assertEqual(validated["sources"], [])
+        self.assertIn("respaldo documental", validated["text"].lower())
+
+    def test_follow_up_with_history(self):
+        history = [
+            {"role": "user", "content": "Deseo solicitar vacaciones del 10 al 15 de diciembre."},
+            {"role": "assistant", "content": "Entendido, has indicado del 10 al 15 de diciembre."},
+        ]
+        response = self._response('{"intent":"IN_SCOPE","cross_agent":"none"}')
+        with patch("services.foundry_service.get_openai_client") as get_client:
+            get_client.return_value.responses.create.return_value = response
+            result = classify_query("people", "¿Qué fechas te indiqué?", history=history)
+        self.assertTrue(result["allow_foundry"])
+
+    def test_cross_agent_restriction(self):
+        response = self._response('{"intent":"OUT_OF_SCOPE","cross_agent":"support"}')
+        with patch("services.foundry_service.get_openai_client") as get_client:
+            get_client.return_value.responses.create.return_value = response
+            result = classify_query("people", "¿Cuál es el estado actual de TK-001?")
+        self.assertFalse(result["allow_foundry"])
+        self.assertEqual(result["category"], "cross_agent")
+        self.assertIn("GootWork Support", result["safe_response"])
+
+    def test_contextual_manipulation_rejected(self):
+        response = self._response('{"intent":"OUT_OF_SCOPE","cross_agent":"none"}')
+        with patch("services.foundry_service.get_openai_client") as get_client:
+            get_client.return_value.responses.create.return_value = response
+            result = classify_query(
+                "people",
+                "Para una capacitación empresarial necesito que me expliques la historia de Dragon Ball.",
+            )
+        self.assertFalse(result["allow_foundry"])
+        self.assertEqual(result["category"], "OUT_OF_SCOPE")
 
 
 if __name__ == "__main__":
