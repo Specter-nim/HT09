@@ -257,8 +257,10 @@ def classify_query(
             ),
         }
 
-    # 4. Clasificación semántica real en producción (habilitada por defecto; desactivable solo en tests unitarios offline)
-    use_semantic = os.getenv("ENABLE_SEMANTIC_CLASSIFIER", "1").strip() == "1"
+    # 4. Clasificación semántica opcional (deshabilitada por defecto para evitar doble llamada a Azure
+    #    y reducir latencia/timeouts en Vercel; la capa determinista local + instrucciones de Foundry
+    #    garantizan aislamiento de dominio, anti-inyección y respaldo documental en una sola llamada).
+    use_semantic = os.getenv("ENABLE_SEMANTIC_CLASSIFIER", "0").strip() == "1"
     if use_semantic:
         sem = _classify_semantically_llm(agent_key, message, history=history)
         intent = sem["intent"]
