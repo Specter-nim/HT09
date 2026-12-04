@@ -184,6 +184,52 @@ class TestScopeClassifier(unittest.TestCase):
             self.assertIn(expected_tool, tools, f"Falló enrutamiento para: {query}")
             self.assertIsNotNone(data)
 
+    def test_vercel_client_secret_credential_and_health_diagnostics(self):
+        import os
+        import app as app_module
+        from services import auth_service
+
+        env_missing = {
+            "VERCEL": "1",
+            "AZURE_AUTH_MODE": "client_secret",
+            "FOUNDRY_PROJECT_ENDPOINT": "",
+            "AZURE_TENANT_ID": "tenant-test",
+            "AZURE_CLIENT_ID": "client-test",
+            "AZURE_CLIENT_SECRET": "",
+        }
+        with patch.dict(os.environ, env_missing, clear=False):
+            client = app_module.app.test_client()
+            resp = client.get("/api/health").get_json()
+            self.assertFalse(resp["foundry_configured"])
+            self.assertFalse(resp["credentials_configured"])
+            self.assertIn("FOUNDRY_PROJECT_ENDPOINT", resp["missing_env_vars"])
+            self.assertIn("AZURE_CLIENT_SECRET", resp["missing_env_vars"])
+            with self.assertRaises(ValueError):
+                auth_service.get_azure_credential(force_refresh=True)
+
+        env_complete = {
+            "VERCEL": "1",
+            "AZURE_AUTH_MODE": "client_secret",
+            "FOUNDRY_PROJECT_ENDPOINT": "https://proyectoagente01.services.ai.azure.com/api/projects/proyectoagente01",
+            "AZURE_TENANT_ID": "tenant-test",
+            "AZURE_CLIENT_ID": "client-test",
+            "AZURE_CLIENT_SECRET": "secret-test",
+        }
+        with patch.dict(os.environ, env_complete, clear=False):
+            with patch("services.auth_service.ClientSecretCredential") as mock_cred:
+                auth_service.get_azure_credential(force_refresh=True)
+                mock_cred.assert_called_once_with(
+                    tenant_id="tenant-test",
+                    client_id="client-test",
+                    client_secret="secret-test",
+                )
+            client = app_module.app.test_client()
+            resp = client.get("/api/health").get_json()
+            self.assertTrue(resp["foundry_configured"])
+            self.assertTrue(resp["credentials_configured"])
+            self.assertEqual(resp["missing_env_vars"], [])
+            self.assertEqual(resp["auth_mode"], "client_secret")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,9 +9,13 @@ Disponible en:
 from __future__ import annotations
 
 import json
+import logging
+import os
 import time
 import uuid
 from flask import Flask, Response, jsonify, request, send_from_directory, session, stream_with_context
+
+logger = logging.getLogger("gootwork.app")
 
 from config import (
     AGENTS_CONFIG,
@@ -53,18 +57,34 @@ def index():
     return send_from_directory(app.static_folder, "index.html")
 
 
+def _get_missing_env_vars(effective_auth_mode: str) -> list[str]:
+    """Devuelve únicamente los NOMBRES de variables requeridas faltantes (nunca valores)."""
+    missing: list[str] = []
+    if not os.getenv("FOUNDRY_PROJECT_ENDPOINT", "").strip():
+        missing.append("FOUNDRY_PROJECT_ENDPOINT")
+    if effective_auth_mode == "client_secret":
+        for var_name in ("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET"):
+            if not os.getenv(var_name, "").strip():
+                missing.append(var_name)
+    return missing
+
+
 @app.route("/api/health", methods=["GET"])
 def health():
     try:
         effective_auth_mode = auth_service.get_auth_mode()
     except ValueError:
         effective_auth_mode = AZURE_AUTH_MODE
+    endpoint_configured = bool(os.getenv("FOUNDRY_PROJECT_ENDPOINT", "").strip())
+    missing_env = _get_missing_env_vars(effective_auth_mode)
     return jsonify(
         {
             "status": "ok",
             "chat_db_ready": CHAT_DB_PATH.exists(),
             "support_db_ready": SUPPORT_DB_PATH.exists(),
-            "foundry_configured": bool(FOUNDRY_PROJECT_ENDPOINT),
+            "foundry_configured": endpoint_configured,
+            "credentials_configured": len(missing_env) == 0,
+            "missing_env_vars": missing_env,
             "auth_mode": effective_auth_mode,
             "is_vercel": IS_VERCEL,
             "pending_device_code": auth_service.get_pending_device_code(),
@@ -209,7 +229,17 @@ def chat():
             owner_email=DEFAULT_LAB_USER,
             reinforcement_note=classification.get("reinforcement_note"),
         )
-    except Exception:
+    except Exception as exc:
+        try:
+            mode = auth_service.get_auth_mode()
+        except ValueError:
+            mode = AZURE_AUTH_MODE
+        logger.error(
+            "chat_invoke endpoint=/api/chat agent=%s stage=foundry status=failed error_type=%s missing_env=%s",
+            agent_key,
+            type(exc).__name__,
+            _get_missing_env_vars(mode),
+        )
         return (
             jsonify(
                 {
@@ -322,7 +352,17 @@ def chat_stream():
                 owner_email=DEFAULT_LAB_USER,
                 reinforcement_note=classification.get("reinforcement_note"),
             )
-        except Exception:
+        except Exception as exc:
+            try:
+                mode = auth_service.get_auth_mode()
+            except ValueError:
+                mode = AZURE_AUTH_MODE
+            logger.error(
+                "chat_invoke endpoint=/api/chat/stream agent=%s stage=foundry status=failed error_type=%s missing_env=%s",
+                agent_key,
+                type(exc).__name__,
+                _get_missing_env_vars(mode),
+            )
             yield _sse(
                 "error",
                 {
