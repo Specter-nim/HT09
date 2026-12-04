@@ -229,6 +229,21 @@ class TestScopeClassifier(unittest.TestCase):
             self.assertTrue(resp["credentials_configured"])
             self.assertEqual(resp["missing_env_vars"], [])
             self.assertEqual(resp["auth_mode"], "client_secret")
+            self.assertIn("resolved_agents", resp)
+
+    def test_extract_safe_error_info_parses_aadsts_and_http_without_leaking_secrets(self):
+        from services.foundry_service import extract_safe_error_info
+
+        class FakeError(Exception):
+            status_code = 401
+            code = "invalid_client"
+
+        exc = FakeError("AADSTS7000215: Invalid client secret provided. secret=SUPER_SECRET_VALUE")
+        info = extract_safe_error_info(exc)
+        self.assertEqual(info["http_status"], 401)
+        self.assertEqual(info["aadsts_code"], "AADSTS7000215")
+        self.assertEqual(info["error_code"], "invalid_client")
+        self.assertNotIn("SUPER_SECRET_VALUE", str(info))
 
 
 if __name__ == "__main__":

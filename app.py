@@ -77,20 +77,22 @@ def health():
         effective_auth_mode = AZURE_AUTH_MODE
     endpoint_configured = bool(os.getenv("FOUNDRY_PROJECT_ENDPOINT", "").strip())
     missing_env = _get_missing_env_vars(effective_auth_mode)
-    return jsonify(
-        {
-            "status": "ok",
-            "chat_db_ready": CHAT_DB_PATH.exists(),
-            "support_db_ready": SUPPORT_DB_PATH.exists(),
-            "foundry_configured": endpoint_configured,
-            "credentials_configured": len(missing_env) == 0,
-            "missing_env_vars": missing_env,
-            "auth_mode": effective_auth_mode,
-            "is_vercel": IS_VERCEL,
-            "pending_device_code": auth_service.get_pending_device_code(),
-            "agents": list(AGENTS_CONFIG.keys()),
-        }
-    )
+    payload = {
+        "status": "ok",
+        "chat_db_ready": CHAT_DB_PATH.exists(),
+        "support_db_ready": SUPPORT_DB_PATH.exists(),
+        "foundry_configured": endpoint_configured,
+        "credentials_configured": len(missing_env) == 0,
+        "missing_env_vars": missing_env,
+        "auth_mode": effective_auth_mode,
+        "is_vercel": IS_VERCEL,
+        "pending_device_code": auth_service.get_pending_device_code(),
+        "agents": list(AGENTS_CONFIG.keys()),
+        "resolved_agents": foundry_service.get_allowed_agents(),
+    }
+    if request.args.get("diag") == "1" and endpoint_configured and not missing_env:
+        payload["diagnostics"] = foundry_service.diagnose_foundry_connectivity()
+    return jsonify(payload)
 
 
 @app.route("/api/agents", methods=["GET"])
@@ -234,10 +236,15 @@ def chat():
             mode = auth_service.get_auth_mode()
         except ValueError:
             mode = AZURE_AUTH_MODE
+        err_info = foundry_service.extract_safe_error_info(exc)
         logger.error(
-            "chat_invoke endpoint=/api/chat agent=%s stage=foundry status=failed error_type=%s missing_env=%s",
+            "chat_invoke endpoint=/api/chat agent=%s resolved_agent=%s stage=foundry status=failed error_type=%s http_status=%s aadsts=%s error_code=%s missing_env=%s",
             agent_key,
-            type(exc).__name__,
+            foundry_service.get_allowed_agents().get(agent_key),
+            err_info["error_type"],
+            err_info["http_status"],
+            err_info["aadsts_code"],
+            err_info["error_code"],
             _get_missing_env_vars(mode),
         )
         return (
@@ -248,6 +255,7 @@ def chat():
                         "Verifica la autenticación y los permisos de Microsoft Foundry e intenta nuevamente."
                     ),
                     "conversation_id": conversation_id,
+                    "diagnostic": err_info,
                 }
             ),
             502,
@@ -357,10 +365,15 @@ def chat_stream():
                 mode = auth_service.get_auth_mode()
             except ValueError:
                 mode = AZURE_AUTH_MODE
+            err_info = foundry_service.extract_safe_error_info(exc)
             logger.error(
-                "chat_invoke endpoint=/api/chat/stream agent=%s stage=foundry status=failed error_type=%s missing_env=%s",
+                "chat_invoke endpoint=/api/chat/stream agent=%s resolved_agent=%s stage=foundry status=failed error_type=%s http_status=%s aadsts=%s error_code=%s missing_env=%s",
                 agent_key,
-                type(exc).__name__,
+                foundry_service.get_allowed_agents().get(agent_key),
+                err_info["error_type"],
+                err_info["http_status"],
+                err_info["aadsts_code"],
+                err_info["error_code"],
                 _get_missing_env_vars(mode),
             )
             yield _sse(
@@ -371,6 +384,7 @@ def chat_stream():
                         "Verifica la autenticación de Azure Identity e intenta nuevamente."
                     ),
                     "conversation_id": cid,
+                    "diagnostic": err_info,
                 },
             )
             return

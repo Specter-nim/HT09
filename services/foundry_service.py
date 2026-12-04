@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
@@ -39,6 +40,78 @@ WEB_TOOL_TYPES = {
     "bing_custom_search",
     "browser_automation",
 }
+
+
+def extract_safe_error_info(exc: Exception) -> Dict[str, Any]:
+    """Extrae metadatos seguros de diagnóstico (HTTP status, código AADSTS, tipo) sin exponer secretos ni tokens."""
+    text = str(exc) or ""
+    http_status = getattr(exc, "status_code", None)
+    if http_status is None:
+        resp = getattr(exc, "response", None)
+        http_status = getattr(resp, "status_code", None)
+    if http_status is None:
+        m_http = re.search(r"\b(400|401|403|404|408|429|500|502|503|504)\b", text)
+        if m_http:
+            http_status = int(m_http.group(1))
+
+    aadsts_match = re.search(r"\b(AADSTS\d+)\b", text)
+    aadsts_code = aadsts_match.group(1) if aadsts_match else None
+
+    error_code = getattr(exc, "code", None)
+    if error_code is None:
+        body = getattr(exc, "body", None)
+        if isinstance(body, dict):
+            err = body.get("error")
+            if isinstance(err, dict):
+                error_code = err.get("code") or err.get("type")
+            elif isinstance(err, str):
+                error_code = err
+
+    return {
+        "error_type": type(exc).__name__,
+        "http_status": http_status,
+        "aadsts_code": aadsts_code,
+        "error_code": str(error_code)[:64] if error_code else None,
+    }
+
+
+def diagnose_foundry_connectivity() -> Dict[str, Any]:
+    """Diagnóstico seguro de solo lectura: token, acceso al proyecto y existencia de agentes."""
+    result: Dict[str, Any] = {
+        "resolved_agents": get_allowed_agents(),
+        "step_1_token": {"ok": False},
+        "step_2_project": {"ok": False},
+        "step_3_agents": {},
+    }
+    try:
+        cred = get_azure_credential()
+        token = cred.get_token("https://ai.azure.com/.default")
+        result["step_1_token"] = {"ok": bool(getattr(token, "token", None))}
+    except Exception as exc:
+        result["step_1_token"] = {"ok": False, **extract_safe_error_info(exc)}
+        return result
+
+    try:
+        client = get_project_client()
+        names = [getattr(a, "name", None) for a in client.agents.list()]
+        result["step_2_project"] = {"ok": True, "remote_agent_names": [n for n in names if n]}
+    except Exception as exc:
+        result["step_2_project"] = {"ok": False, **extract_safe_error_info(exc)}
+
+    for key, name in get_allowed_agents().items():
+        try:
+            info = audit_agent(key)
+            result["step_3_agents"][key] = {
+                "ok": True,
+                "name": name,
+                "latest_version": info.get("latest_version"),
+                "model": info.get("model"),
+                "tool_types": info.get("tool_types"),
+            }
+        except Exception as exc:
+            result["step_3_agents"][key] = {"ok": False, "name": name, **extract_safe_error_info(exc)}
+
+    return result
 
 
 def get_project_endpoint() -> str:
