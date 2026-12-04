@@ -344,11 +344,53 @@ def _run_support_sqlite_tools_if_needed(user_message: str, owner_email: str) -> 
         results["get_ticket"] = execute_support_tool("get_ticket", {"ticket_code": code}, owner_email=owner_email)
         tools_executed.append("get_ticket")
 
-    if any(k in low for k in ("estadístic", "estadistic", "cuántas incidencias", "cuantas incidencias", "cuántos tickets", "cuantos tickets", "resumen de tickets")):
+    if any(
+        k in low
+        for k in (
+            "estadístic",
+            "estadistic",
+            "cuántas incidencias",
+            "cuantas incidencias",
+            "cuántos tickets",
+            "cuantos tickets",
+            "total de incidencias",
+            "total de tickets",
+            "resumen de tickets",
+            "resumen de incidencias",
+            "prioridad alta",
+            "prioridad crítica",
+            "prioridad critica",
+        )
+    ):
         results["get_ticket_statistics"] = execute_support_tool("get_ticket_statistics", {}, owner_email=owner_email)
         tools_executed.append("get_ticket_statistics")
 
-    if any(k in low for k in ("lista", "listar", "qué tickets", "que tickets", "tickets pendientes", "tickets abiertos", "tickets en proceso", "mis tickets", "incidencias p1", "incidencias p2")):
+    if any(
+        k in low
+        for k in (
+            "lista",
+            "listar",
+            "qué tickets",
+            "que tickets",
+            "muéstrame los tickets",
+            "muestrame los tickets",
+            "tickets pendientes",
+            "incidencias pendientes",
+            "están pendientes",
+            "estan pendientes",
+            "tickets abiertos",
+            "tickets en proceso",
+            "están en proceso",
+            "estan en proceso",
+            "no se han resuelto",
+            "sin resolver",
+            "mis tickets",
+            "incidencias p1",
+            "incidencias p2",
+            "incidencias p3",
+            "incidencias p4",
+        )
+    ):
         args: Dict[str, Any] = {}
         for st in ("Pendiente", "En proceso", "En espera", "Resuelto", "Cerrado", "Reabierto"):
             if st.lower() in low:
@@ -428,6 +470,29 @@ def invoke_agent(
 
     t_meta = time.perf_counter()
     metadata = _extract_response_metadata(response, tools_executed=tools_executed, agent_key=normalized_key)
+    response_text = getattr(response, "output_text", "") or ""
+
+    # Reintento controlado (máximo 1) si el agente respondió "no dispongo de información suficiente"
+    # sin haber invocado su herramienta documental (MCP o file_search) ni herramientas SQLite3.
+    if (
+        not tools_executed
+        and not metadata.get("mcp_calls")
+        and not metadata.get("file_search_invoked")
+        and "no dispongo de información suficiente" in response_text.lower()
+    ):
+        retry_kwargs = dict(request_kwargs)
+        retry_kwargs["input"] = (
+            f"{effective_input}\n\n"
+            "[Nota de control interno: Antes de indicar que no dispones de información suficiente, "
+            "consulta obligatoriamente tu herramienta documental autorizada (manual interno) buscando "
+            "los términos clave y sinónimos de la consulta.]"
+        )
+        t_retry = time.perf_counter()
+        response = openai_client.responses.create(**retry_kwargs)
+        timings["foundry_retry_ms"] = round((time.perf_counter() - t_retry) * 1000, 1)
+        metadata = _extract_response_metadata(response, tools_executed=tools_executed, agent_key=normalized_key)
+        response_text = getattr(response, "output_text", "") or ""
+
     timings["response_parse_ms"] = round((time.perf_counter() - t_meta) * 1000, 1)
     timings["invoke_total_ms"] = round((time.perf_counter() - t_total) * 1000, 1)
 
@@ -436,7 +501,7 @@ def invoke_agent(
         "agent_name": agent_name,
         "response_id": getattr(response, "id", None),
         "model": getattr(response, "model", None),
-        "text": getattr(response, "output_text", "") or "",
+        "text": response_text,
         "metadata": metadata,
         "timings": timings,
     }

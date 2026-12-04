@@ -166,6 +166,24 @@ class TestScopeClassifier(unittest.TestCase):
         with patch.dict(os.environ, {"VERCEL": "1", "AZURE_AUTH_MODE": "device_code"}, clear=False):
             self.assertEqual(get_auth_mode(), "client_secret")
 
+    def test_support_ticket_paraphrases_route_to_sqlite_tools(self):
+        from services.foundry_service import _run_support_sqlite_tools_if_needed
+
+        cases = [
+            ("¿Cuántos tickets pendientes existen?", "get_ticket_statistics"),
+            ("¿Cuántas incidencias están pendientes?", "get_ticket_statistics"),
+            ("¿Qué tickets todavía no se han resuelto?", "list_tickets"),
+            ("Muéstrame los tickets abiertos.", "list_tickets"),
+            ("¿Cuántos tickets están en proceso?", "get_ticket_statistics"),
+            ("¿Cuál es el total de incidencias registradas?", "get_ticket_statistics"),
+            ("¿Cuántos tickets tienen prioridad alta?", "get_ticket_statistics"),
+            ("¿Cuál es el estado de TK-001?", "get_ticket"),
+        ]
+        for query, expected_tool in cases:
+            tools, data = _run_support_sqlite_tools_if_needed(query, "adriel.vergaray@gootwork.sac")
+            self.assertIn(expected_tool, tools, f"Falló enrutamiento para: {query}")
+            self.assertIsNotNone(data)
+
 
 if __name__ == "__main__":
     unittest.main()
