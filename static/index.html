@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GootWork AI Hub — Asistentes Empresariales</title>
+    <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body data-agent="people">
+    <div class="app-shell">
+        <aside class="sidebar" aria-label="Navegación principal">
+            <div class="brand">
+                <div class="brand-mark" aria-hidden="true">GW</div>
+                <div class="brand-text">
+                    <span class="brand-title">GOOTWORK AI HUB</span>
+                    <span class="brand-sub">GootWork S.A.C.</span>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <div class="section-label">Asistentes</div>
+                <div class="agent-list" role="tablist" aria-label="Selector de asistentes">
+                    <button type="button" class="agent-btn active" data-agent-key="people" role="tab" aria-selected="true">
+                        <span class="agent-icon" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                        </span>
+                        <span class="agent-meta">
+                            <span class="agent-name">GootWork People</span>
+                            <span class="agent-area">Recursos Humanos</span>
+                        </span>
+                    </button>
+
+                    <button type="button" class="agent-btn" data-agent-key="support" role="tab" aria-selected="false">
+                        <span class="agent-icon" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
+                                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
+                            </svg>
+                        </span>
+                        <span class="agent-meta">
+                            <span class="agent-name">GootWork Support</span>
+                            <span class="agent-area">Soporte Técnico</span>
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="sidebar-actions">
+                <button type="button" id="newChatBtn" class="new-chat-btn">+ Nueva conversación</button>
+            </div>
+
+            <div class="sidebar-history">
+                <div class="section-label">Historial</div>
+                <ul id="historyList" class="history-list" aria-live="polite"></ul>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="status-row">
+                    <span id="statusDot" class="status-dot"></span>
+                    <span id="statusText" class="status-text">Verificando backend...</span>
+                </div>
+            </div>
+        </aside>
+
+        <main class="main-area">
+            <header class="chat-header">
+                <div class="header-accent"></div>
+                <div class="header-info">
+                    <h1 id="agentTitle">GootWork People</h1>
+                    <p id="agentDesc">Orientación sobre vacaciones, permisos, horarios, beneficios, incorporación y normativa interna de GootWork S.A.C.</p>
+                </div>
+            </header>
+
+            <section id="chatContainer" class="chat-container" aria-live="polite">
+                <div id="welcomeScreen" class="welcome-screen">
+                    <h2 id="welcomeTitle">Bienvenido a GootWork People</h2>
+                    <p id="welcomeSlogan" class="welcome-slogan">Tu bienestar laboral, nuestra prioridad.</p>
+                    <div id="suggestedGrid" class="suggested-grid"></div>
+                </div>
+                <div id="messagesList" class="messages-list"></div>
+                <div id="typingIndicator" class="typing-indicator hidden">
+                    <span class="typing-dot"></span>
+                    <span id="typingText">Procesando consulta...</span>
+                    <span id="typingTimer" class="typing-timer">0s</span>
+                    <button type="button" id="cancelBtn" class="cancel-btn">Cancelar</button>
+                </div>
+            </section>
+
+            <footer class="composer-wrap">
+                <div id="errorBanner" class="error-banner hidden" role="alert">
+                    <span id="errorMessage"></span>
+                    <button type="button" id="retryBtn" class="retry-btn">Reintentar</button>
+                </div>
+                <form id="chatForm" class="composer-form">
+                    <textarea
+                        id="messageInput"
+                        class="composer-input"
+                        rows="1"
+                        maxlength="2000"
+                        placeholder="Escribe tu consulta aquí... (Enter para enviar, Shift + Enter para salto de línea)"
+                    ></textarea>
+                    <button type="submit" id="sendBtn" class="send-btn">Enviar</button>
+                </form>
+            </footer>
+        </main>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

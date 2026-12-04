@@ -1,0 +1,50 @@
+# Variables de entorno y credenciales
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Entornos virtuales de Python
+.venv/
+venv/
+ENV/
+env/
+
+# Caché y artefactos de Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Bases de datos locales SQLite (generadas en fases posteriores)
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+data/*.db
+instance/
+
+# Cachés de autenticación y tokens locales
+.azure/
+*.token
+token_cache*.bin
+msal_cache*.bin
+data/.auth_record.json
+
+# Logs
+*.log
+logs/
+
+# Editores y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
